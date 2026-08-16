@@ -1,0 +1,67 @@
+name: MarketPulse AI — Scheduled Competitive Intelligence Run
+
+# Real automation trigger: runs autonomously every weekday morning with no
+# human kicking it off. workflow_dispatch is kept for on-demand manual runs
+# (e.g. testing, or an ad-hoc "run it now" from the Actions tab) using the
+# same code path as the schedule.
+on:
+  schedule:
+    - cron: "0 12 * * 1-5"   # 08:00 America/Indianapolis (UTC-4) on weekdays
+  workflow_dispatch:
+    inputs:
+      watchlist:
+        description: "Comma-separated competitor override (optional)"
+        required: false
+        default: ""
+
+jobs:
+  run-pipeline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Restore run database (cost/reliability history)
+        uses: actions/cache@v4
+        with:
+          path: data
+          key: marketpulse-data-${{ github.run_id }}
+          restore-keys: marketpulse-data-
+
+      - name: Run pipeline (research -> verify -> synthesize -> pause for approval)
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          TAVILY_API_KEY: ${{ secrets.TAVILY_API_KEY }}
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+          APPROVAL_SERVER_BASE_URL: ${{ secrets.APPROVAL_SERVER_BASE_URL }}
+          APPROVAL_SECRET: ${{ secrets.APPROVAL_SECRET }}
+          SMTP_HOST: ${{ secrets.SMTP_HOST }}
+          SMTP_PORT: ${{ secrets.SMTP_PORT }}
+          SMTP_USER: ${{ secrets.SMTP_USER }}
+          SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
+          REPORT_RECIPIENT_EMAIL: ${{ secrets.REPORT_RECIPIENT_EMAIL }}
+          WATCHLIST: ${{ github.event.inputs.watchlist || 'Anthropic,OpenAI,Perplexity AI' }}
+        run: python -m src.run --trigger schedule
+
+      - name: Upload pending report + logs as build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: marketpulse-run-${{ github.run_id }}
+          path: |
+            data/pending/*.md
+            data/logs/*.log
+          retention-days: 30
+
+      - name: Persist run database
+        uses: actions/cache/save@v4
+        with:
+          path: data
+          key: marketpulse-data-${{ github.run_id }}
