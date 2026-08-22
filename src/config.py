@@ -47,7 +47,7 @@ class Settings:
     approval_secret: str = os.getenv("APPROVAL_SECRET", "dev-secret")
 
     smtp_host: str = os.getenv("SMTP_HOST", "")
-    smtp_port: int = int(os.getenv("SMTP_PORT", "587"))
+    smtp_port: int = int(os.getenv("SMTP_PORT") or "587")
     smtp_user: str = os.getenv("SMTP_USER", "")
     smtp_password: str = os.getenv("SMTP_PASSWORD", "")
     report_recipient_email: str = os.getenv("REPORT_RECIPIENT_EMAIL", "")
