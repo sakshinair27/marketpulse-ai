@@ -1,0 +1,9 @@
+# Optional dependencies for tools/stance_classifier.py (the DistilBERT+LoRA
+# stance signal). Not included in requirements.txt: these add ~500MB+ of
+# install size and meaningfully slow down CI / the scheduled run, so they're
+# only needed when ENABLE_STANCE_CLASSIFIER=true.
+#
+#   pip install -r requirements.txt -r requirements-stance.txt
+torch==2.5.1
+transformers==4.47.1
+peft==0.14.0

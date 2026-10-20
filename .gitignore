@@ -9,3 +9,8 @@ venv/
 *.egg-info/
 .DS_Store
 node_modules/
+
+# Training checkpoints (optimizer/RNG state, per-epoch weights) -- large and
+# fully reproducible via stance_classifier/train.py. Only the final adapter/
+# (committed) is needed to run inference.
+stance_classifier/runs/

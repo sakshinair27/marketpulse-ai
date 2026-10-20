@@ -38,7 +38,10 @@ LangGraph multi-agent pipeline:
    search tool and summarizes findings with GPT-4o-mini.
 3. **Verify** — every extracted claim is re-checked against its source
    pages by an LLM judge; a claim is only marked "verified" with 2+
-   independent corroborating sources.
+   independent corroborating sources. An optional second, independent
+   signal — a fine-tuned DistilBERT+LoRA stance classifier, not an LLM —
+   runs against the same source text and flags when it disagrees with the
+   judge (see [Stance classifier](#stance-classifier-second-opinion) below).
 4. **Synthesize** — GPT-4o writes the executive narrative, grounded
    strictly in verified findings; a deterministic renderer produces the
    final markdown report.
@@ -59,6 +62,7 @@ Full architecture diagram and design rationale: [`docs/ARCHITECTURE.md`](docs/AR
 | Cost-efficiency model | **GPT-4o-mini** | Per-source summarization — high volume, low reasoning depth, ~12x cheaper, same effective quality for this task |
 | Search tool | **Tavily API** | LLM-oriented search API with clean structured results |
 | Verification | Custom `verify_claim` tool: re-fetches source pages (`requests` + `BeautifulSoup`) and re-checks with an LLM judge | Guards against hallucinated claims propagating into the report |
+| Secondary verification signal | **DistilBERT + LoRA** (Hugging Face `transformers`/`peft`), fine-tuned on CLIMATE-FEVER for claim/evidence stance (SUPPORTS/REFUTES/NEUTRAL); feature-flagged (`ENABLE_STANCE_CLASSIFIER`) | A second, non-LLM opinion on the same verification question — disagreement with the LLM judge is surfaced, not averaged away |
 | Human-in-the-loop delivery | **Slack Incoming Webhook** + **FastAPI** approval endpoints | Real approve/reject links, not a fake "human review" comment |
 | Report delivery | **SMTP** (with disk fallback) | Standard, provider-agnostic email delivery |
 | Persistence / cost ledger | **SQLite** (`runs`, `node_events`, `llm_calls` tables) + LangGraph `SqliteSaver` checkpointer | Zero-infra, git-ignored, trivially swappable for Postgres later |
@@ -97,8 +101,14 @@ marketpulse-ai/
 │   ├── web_search.py            # web_search tool (Tavily + demo fixtures)
 │   ├── scraper.py                # fetch_page tool
 │   ├── fact_checker.py          # verify_claim tool
+│   ├── stance_classifier.py     # classify_stance tool (DistilBERT+LoRA, feature-flagged)
 │   ├── report_writer.py         # deterministic markdown rendering
 │   └── notifier.py               # Slack notify + SMTP delivery
+├── stance_classifier/             # training pipeline + committed adapter for the stance classifier
+│   ├── prepare_data.py           # builds the balanced train/val/test split from CLIMATE-FEVER
+│   ├── train.py                   # fine-tunes distilbert-base-uncased + LoRA via peft
+│   ├── results.txt                # real test-set metrics from the committed adapter
+│   └── adapter/                   # committed LoRA adapter weights (~5MB)
 ├── tests/                        # pytest suite, runs fully in DEMO_MODE
 ├── scripts/seed_demo_run.py      # regenerate the /output sample artifacts
 ├── output/                       # real sample artifacts (see below)
@@ -108,6 +118,7 @@ marketpulse-ai/
 │   └── RESUME_PITCH.md
 ├── Dockerfile
 ├── requirements.txt
+├── requirements-stance.txt       # optional deps (torch/transformers/peft) for the stance classifier
 ├── .env.example
 └── README.md
 ```
@@ -203,6 +214,47 @@ graph halts with `human_approval` as the next node and no delivery has
 happened; `test_graph_resumes_and_delivers_on_approval` and
 `test_graph_rejection_does_not_deliver` assert delivery only happens on
 an explicit "approved" resume, never on "rejected."
+
+## Stance classifier (second opinion)
+
+The LLM judge in `verify_claim` is one opinion on whether a source supports
+a claim. As a second, independent check, `tools/stance_classifier.py`
+fine-tunes `distilbert-base-uncased` with a LoRA adapter (Hugging Face
+`transformers` + `peft`) to classify a (claim, evidence) pair as
+SUPPORTS / REFUTES / NEUTRAL — a small, non-LLM model answering the same
+question the judge just answered, so a disagreement between the two is
+visible instead of silently averaged into one number.
+
+**Real, measured results** (training in [`stance_classifier/train.py`](stance_classifier/train.py),
+full breakdown in [`stance_classifier/results.txt`](stance_classifier/results.txt)):
+trained on a class-balanced, 3-way split of [CLIMATE-FEVER](https://github.com/tdiggelm/climate-fever-dataset)
+(Diggelmann et al., 2020) — 1,920 train / 240 val / 240 test claim-evidence
+pairs — the committed adapter scores **57.5% accuracy / 0.576 macro F1**
+on the held-out test set (random baseline for 3 classes: ~33%).
+
+```
+SUPPORTS   precision=0.483  recall=0.609  f1=0.538  support=69
+REFUTES    precision=0.646  recall=0.707  f1=0.675  support=75
+NEUTRAL    precision=0.606  recall=0.448  f1=0.515  support=96
+```
+
+**Feature-flagged, not unconditionally live.** Loading `torch` +
+`transformers` + `peft` and a ~268MB base model adds real install size and
+time that isn't worth paying on every scheduled run, so it's off by
+default:
+
+```bash
+pip install -r requirements.txt -r requirements-stance.txt
+ENABLE_STANCE_CLASSIFIER=true python -m src.run --trigger manual
+```
+
+With the flag off (the default, including in CI and the scheduled
+GitHub Actions run), `classify_stance` returns a clearly-labeled
+`stance_source: "not_evaluated"` placeholder instead of raising — a
+missing optional dependency degrades the signal, it never breaks
+verification. See `tests/test_stance_classifier.py` for the regression
+test covering that path, and `tools/stance_classifier.py`'s module
+docstring for the full reasoning.
 
 ## Productionizing notes
 

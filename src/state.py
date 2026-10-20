@@ -35,6 +35,14 @@ class VerifiedClaim(TypedDict):
     status: Literal["verified", "unverified", "contradicted"]
     corroborating_sources: list[str]
     confidence: float
+    # Second, independent signal from tools.stance_classifier (a fine-tuned
+    # DistilBERT+LoRA model) alongside the LLM judge above. "stance_source"
+    # is "not_evaluated" when the classifier is disabled/unavailable, so a
+    # missing signal is always visibly distinguishable from a real one.
+    stance: Literal["SUPPORTS", "REFUTES", "NEUTRAL"]
+    stance_confidence: float
+    stance_source: Literal["model", "not_evaluated"]
+    stance_agrees_with_judge: bool | None
 
 
 class RunMeta(TypedDict):

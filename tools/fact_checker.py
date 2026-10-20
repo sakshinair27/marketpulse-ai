@@ -6,6 +6,15 @@ and asks the CHEAP model to judge, strictly from the fetched text, whether
 the claim is supported. A claim is only marked "verified" if at least 2
 independent sources corroborate it -- this is the guardrail against an LLM
 hallucinating a competitor detail and it silently ending up in the report.
+
+As of the stance-classifier integration, each claim also gets a second,
+independent signal from tools.stance_classifier (a fine-tuned DistilBERT+
+LoRA model, not an LLM) run against the same corroborating source text.
+The two signals are intentionally kept separate rather than blended into
+one number: the LLM judge's verified/unverified/contradicted status and
+confidence still drive what the report shows, and the stance signal is
+surfaced alongside it as "stance_agrees_with_judge" so a disagreement is
+visible rather than silently averaged away.
 """
 from __future__ import annotations
 
@@ -15,6 +24,7 @@ from src.config import settings
 from src.llm_client import call_llm_json
 from src.state import SourceDoc, VerifiedClaim
 from tools.scraper import fetch_page
+from tools.stance_classifier import classify_stance
 
 logger = logging.getLogger("marketpulse.tools.fact_checker")
 
@@ -41,6 +51,10 @@ _JUDGE_SYSTEM_PROMPT = (
     '{"supported": true|false, "quote": "<supporting excerpt or empty string>"}.'
 )
 
+# Maps the LLM judge's binary call onto the stance classifier's 3-class
+# scheme, so "do the two signals agree" is a simple equality check.
+_JUDGE_TO_STANCE = {True: "SUPPORTS", False: "REFUTES"}
+
 
 def _judge_claim_against_text(run_id: str, claim: str, page_text: str) -> dict:
     messages = [
@@ -59,9 +73,13 @@ def _judge_claim_against_text(run_id: str, claim: str, page_text: str) -> dict:
 def verify_claim(run_id: str, claim: str, candidate_sources: list[SourceDoc]) -> VerifiedClaim | None:
     """Attempts to corroborate `claim` against up to 3 candidate sources.
     Returns a VerifiedClaim with status verified/unverified/contradicted
-    based on how many independent sources corroborate it.
+    based on how many independent sources corroborate it, plus a stance
+    classifier signal computed against the same source text.
     """
     corroborations: list[str] = []
+    last_judge_supported: bool | None = None
+    last_page_text: str = ""
+
     for src in candidate_sources[:3]:
         try:
             text = fetch_page(src["url"])
@@ -70,7 +88,10 @@ def verify_claim(run_id: str, claim: str, candidate_sources: list[SourceDoc]) ->
             continue
 
         judgement = _judge_claim_against_text(run_id, claim, text)
-        if judgement.get("supported"):
+        supported = bool(judgement.get("supported"))
+        last_judge_supported = supported
+        last_page_text = text
+        if supported:
             corroborations.append(src["url"])
 
     if len(corroborations) >= 2:
@@ -83,10 +104,30 @@ def verify_claim(run_id: str, claim: str, candidate_sources: list[SourceDoc]) ->
         status = "contradicted"
         confidence = 0.1
 
+    # Stance classifier runs against the last fetched source text as a
+    # second opinion on the same question the LLM judge just answered.
+    # Feature-flagged (settings.enable_stance_classifier); see
+    # tools/stance_classifier.py for why this isn't unconditionally live.
+    stance_result = classify_stance(claim, last_page_text)
+    stance_agrees: bool | None = None
+    if stance_result["stance_source"] == "model" and last_judge_supported is not None:
+        stance_agrees = stance_result["stance"] == _JUDGE_TO_STANCE[last_judge_supported]
+        if not stance_agrees:
+            logger.info(
+                "verify_claim: stance classifier disagrees with LLM judge for claim=%r "
+                "(judge=%s, classifier=%s, conf=%.2f)",
+                claim, _JUDGE_TO_STANCE[last_judge_supported],
+                stance_result["stance"], stance_result["stance_confidence"],
+            )
+
     return VerifiedClaim(
         claim=claim,
         competitor="",  # filled by caller
         status=status,
         corroborating_sources=corroborations,
         confidence=confidence,
+        stance=stance_result["stance"],
+        stance_confidence=stance_result["stance_confidence"],
+        stance_source=stance_result["stance_source"],
+        stance_agrees_with_judge=stance_agrees,
     )

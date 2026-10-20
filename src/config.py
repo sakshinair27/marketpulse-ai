@@ -63,6 +63,16 @@ class Settings:
     # so the pipeline is provably correct without live keys or spend.
     demo_mode: bool = _get_bool("DEMO_MODE", False)
 
+    # Stance classifier (tools/stance_classifier.py): a fine-tuned DistilBERT
+    # + LoRA model that gives a second, independent SUPPORTS/REFUTES/NEUTRAL
+    # signal alongside the LLM judge in verify_claim. Default off -- loading
+    # transformers/torch/peft and a ~268MB base model adds real time and a
+    # large dependency footprint that isn't worth paying on every scheduled
+    # run; set ENABLE_STANCE_CLASSIFIER=true (and install
+    # requirements-stance.txt) to turn it on.
+    enable_stance_classifier: bool = _get_bool("ENABLE_STANCE_CLASSIFIER", False)
+    stance_adapter_path: str = os.getenv("STANCE_ADAPTER_PATH", "./stance_classifier/adapter")
+
     def ensure_dirs(self) -> None:
         Path(self.db_path).parent.mkdir(parents=True, exist_ok=True)
         Path(self.pending_dir).mkdir(parents=True, exist_ok=True)
