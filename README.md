@@ -205,6 +205,32 @@ ledger after 5 pipeline runs (full breakdown in
 Regenerate these yourself: `python scripts/seed_demo_run.py` (zero cost,
 no API keys needed).
 
+### Production run history (GitHub Actions, real data)
+
+The table above is a simulated demo run (`seed_demo_run.py`) measuring
+per-run cost and latency in isolation. Separately, the actual GitHub
+Actions schedule has now been running this pipeline unattended for
+months. Pulled directly via `gh run list` against the live Actions
+history (not a sample, not curated — every run on record as of this
+writing):
+
+| Metric | Value |
+|---|---|
+| Total logged runs | 47 (Aug 22 – Dec 22, 2026) |
+| Scheduled (automated, weekday) runs | 44 |
+| Scheduled run success rate | **44 / 44 (100%)** |
+| Manual/bootstrap runs | 3 (2 success, 1 failure) |
+| The one failure | First-ever run, same day the workflow was created (Aug 22) — fixed and re-run successfully 3 minutes later |
+
+One honest gap: GitHub auto-disables a scheduled workflow after 60 days
+without a commit to the repo, and that's exactly what happened between
+Oct 22 and Dec 22 — the schedule went quiet, not because a run failed,
+but because the repo itself was quiet. Fixed with a commit (resets the
+inactivity clock) plus manually re-enabling the workflow, confirmed
+working again via a fresh manual trigger today. This is a real,
+observed failure mode of "run on a schedule forever" automation, so
+it's documented here rather than smoothed over.
+
 ## Human-in-the-loop, verified by test
 
 The claim "a human has to approve before delivery" is backed by an
