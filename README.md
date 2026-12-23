@@ -174,19 +174,52 @@ Push this repo to GitHub, add the secrets referenced in
 pipeline runs automatically every weekday morning. Trigger it manually
 anytime from the **Actions** tab via `workflow_dispatch`.
 
-## Example run walkthrough
+## Demo script (try it yourself)
 
-A full, real (demo-mode) run of this exact code — every log line
-annotated with what the agent is doing and why — is in
-[`output/sample_run_log.md`](output/sample_run_log.md). The report it
-produced is in [`output/sample_report.md`](output/sample_report.md).
+**The numbers, up top, so you don't have to hunt for them in this README:**
 
-Short version: the graph plans per-competitor research angles, fans out
-three parallel research agents, independently re-verifies every claim
-against source pages (requiring 2+ corroborating sources), writes an
-executive narrative with GPT-4o, notifies a Slack approver, **halts**, and
-only sends the report after a separate `approve_run.py` invocation
-supplies an explicit approval decision.
+| What | Real result | Where it's proven |
+|---|---|---|
+| Production reliability | **44/44 scheduled runs succeeded** (Aug–Dec 2026) | [`eval` run history in Results](#results-real-numbers-not-estimates) |
+| Verification judge accuracy | **20/20 held-out**, 95% CI 83.9%–100.0% | [`eval/results.md`](eval/results.md) |
+| Cost per run | **$0.0048** avg (projected ~$1.04/month on the weekday schedule) | [`output/cost_reliability_report.md`](output/cost_reliability_report.md) |
+| Observability | Every node + LLM call traced to Langfuse, link embedded in the Slack approval message | [Tracing section](#tracing-langfuse-second-opinion-on-where-timecost-actually-goes) |
+
+**Replay the actual pipeline yourself, right now, for $0** (demo mode —
+every tool call hits a deterministic fixture instead of a paid API, but
+every other code path — LangGraph orchestration, retries, cost tracking,
+the interrupt/resume human-in-the-loop flow — is unmodified production
+logic):
+
+```bash
+pip install -r requirements.txt
+python scripts/seed_demo_run.py
+```
+
+What you'll see happen, in order, for each of the 5 seeded runs:
+
+1. **Plan** — `planner` calls GPT-4o once per watchlist competitor to turn
+   "Anthropic, OpenAI, Perplexity AI" into three *targeted* research
+   angles (not a generic `f"{competitor} news"` template).
+2. **Research (parallel fan-out)** — LangGraph's `Send` API dispatches
+   one node per competitor that run concurrently (watch the interleaved,
+   out-of-order log timestamps — that's the proof they aren't
+   sequential), each doing real tool-calling + cheap-model summarization.
+3. **Verify** — every claim gets re-checked against its source text by
+   an independent judge call requiring 2+ corroborating sources before
+   anything is marked "verified" — the exact logic the eval above scores.
+4. **Human approval halt** — the graph checkpoints to SQLite and
+   genuinely stops. The script prints `python -m src.approve_run <run_id>
+   --approve` and then calls it for you, but in a real deployment a human
+   does this from the Slack message (which now includes the Langfuse
+   trace link for that run).
+5. **Deliver (or don't)** — only on explicit approval does the report
+   get sent; one of the 5 seeded runs is deliberately rejected, and you
+   can watch it stop there instead of delivering anyway.
+
+For the full, line-by-line annotated version of exactly this (every log
+line explained): [`output/sample_run_log.md`](output/sample_run_log.md).
+The report it produced: [`output/sample_report.md`](output/sample_report.md).
 
 ## Results (real numbers, not estimates)
 
