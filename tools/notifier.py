@@ -18,6 +18,7 @@ import requests
 
 from src.config import settings
 from src.retry import ToolError, with_retries
+from tools import tracing
 
 logger = logging.getLogger("marketpulse.tools.notifier")
 
@@ -36,11 +37,15 @@ def notify_approver(run_id: str, report_preview: str, watchlist: list[str]) -> N
     approve_url = f"{settings.approval_server_base_url}/approve/{run_id}?token={settings.approval_secret}"
     reject_url = f"{settings.approval_server_base_url}/reject/{run_id}?token={settings.approval_secret}"
 
+    trace_url = tracing.get_trace_url(run_id)
+    trace_line = f"\n:mag: <{trace_url}|View full trace (cost/latency per step)>" if trace_url else ""
+
     text = (
         f":rotating_light: *MarketPulse AI — report awaiting approval*\n"
         f"Run `{run_id}` covering: {', '.join(watchlist)}\n\n"
         f"*Preview:*\n{report_preview[:500]}...\n\n"
         f"<{approve_url}|:white_check_mark: Approve & Send> | <{reject_url}|:x: Reject>"
+        f"{trace_line}"
     )
 
     if not settings.slack_webhook_url:

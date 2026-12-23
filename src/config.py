@@ -73,6 +73,18 @@ class Settings:
     enable_stance_classifier: bool = _get_bool("ENABLE_STANCE_CLASSIFIER", False)
     stance_adapter_path: str = os.getenv("STANCE_ADAPTER_PATH", "./stance_classifier/adapter")
 
+    # Langfuse tracing (tools/tracing.py): per-node spans and per-LLM-call
+    # generations mirrored into Langfuse for cost/latency/reasoning
+    # visibility. No separate ENABLE_* flag -- unlike the stance classifier
+    # (an install-size tradeoff), this one is purely "do real credentials
+    # exist": set both LANGFUSE_PUBLIC_KEY and LANGFUSE_SECRET_KEY to turn
+    # it on, leave either unset (or don't install the `langfuse` package)
+    # and every tracing call becomes a silent no-op -- tracing can never
+    # break a real run.
+    langfuse_public_key: str = os.getenv("LANGFUSE_PUBLIC_KEY", "")
+    langfuse_secret_key: str = os.getenv("LANGFUSE_SECRET_KEY", "")
+    langfuse_host: str = os.getenv("LANGFUSE_BASE_URL", "https://cloud.langfuse.com")
+
     def ensure_dirs(self) -> None:
         Path(self.db_path).parent.mkdir(parents=True, exist_ok=True)
         Path(self.pending_dir).mkdir(parents=True, exist_ok=True)

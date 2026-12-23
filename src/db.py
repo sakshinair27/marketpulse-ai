@@ -18,6 +18,7 @@ import time
 from pathlib import Path
 
 from src.config import settings
+from tools import tracing
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS runs (
@@ -76,6 +77,7 @@ def start_run(run_id: str, trigger: str, watchlist: list[str]) -> None:
             (run_id, trigger, time.time(), json.dumps(watchlist)),
         )
         conn.commit()
+    tracing.start_run_trace(run_id, trigger, watchlist)
 
 
 def finish_run(run_id: str, status: str, error: str | None = None) -> None:
@@ -85,6 +87,10 @@ def finish_run(run_id: str, status: str, error: str | None = None) -> None:
             (time.time(), status, error, run_id),
         )
         conn.commit()
+    tracing.finish_run_trace(run_id, status, error)
+
+
+_event_id_to_run_node: dict[int, tuple[str, str]] = {}
 
 
 def start_node(run_id: str, node_name: str, attempt: int = 1) -> int:
@@ -94,7 +100,10 @@ def start_node(run_id: str, node_name: str, attempt: int = 1) -> int:
             (run_id, node_name, time.time(), attempt),
         )
         conn.commit()
-        return cur.lastrowid
+        event_id = cur.lastrowid
+        _event_id_to_run_node[event_id] = (run_id, node_name)
+        tracing.start_node_span(run_id, node_name, attempt)
+        return event_id
 
 
 def finish_node(event_id: int, status: str, error: str | None = None) -> None:
@@ -104,6 +113,9 @@ def finish_node(event_id: int, status: str, error: str | None = None) -> None:
             (time.time(), status, error, event_id),
         )
         conn.commit()
+    run_node = _event_id_to_run_node.pop(event_id, None)
+    if run_node is not None:
+        tracing.end_node_span(run_node[0], run_node[1], status, error)
 
 
 def log_llm_call(run_id: str, node_name: str, model: str, prompt_tokens: int, completion_tokens: int, cost_usd: float) -> None:
@@ -114,6 +126,7 @@ def log_llm_call(run_id: str, node_name: str, model: str, prompt_tokens: int, co
             (run_id, node_name, model, prompt_tokens, completion_tokens, cost_usd, time.time()),
         )
         conn.commit()
+    tracing.log_generation(run_id, node_name, model, prompt_tokens, completion_tokens, cost_usd)
 
 
 def reliability_summary() -> dict:

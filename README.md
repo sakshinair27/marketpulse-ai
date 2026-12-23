@@ -300,6 +300,33 @@ verification. See `tests/test_stance_classifier.py` for the regression
 test covering that path, and `tools/stance_classifier.py`'s module
 docstring for the full reasoning.
 
+## Tracing (Langfuse, second opinion on where time/cost actually goes)
+
+Every node already reports its own timing (`node_timings`) and every LLM
+call already reports its own cost/tokens (the `llm_calls` SQLite table
+behind the Results section above) -- `tools/tracing.py` mirrors both into
+[Langfuse](https://langfuse.com) as a real trace per run, so a reviewer
+can open one run and see a timeline of every node and every LLM call with
+cost/latency/input/output attached, instead of only the aggregate numbers.
+
+**Same feature-flag-degrades-gracefully pattern as the stance
+classifier**, but gated on real credentials rather than a separate
+`ENABLE_*` flag: set both `LANGFUSE_PUBLIC_KEY` and `LANGFUSE_SECRET_KEY`
+(and `pip install -r requirements-tracing.txt`) to turn tracing on. Leave
+either unset -- the default, including in CI and the scheduled GitHub
+Actions run -- and every tracing call in `tools/tracing.py` is a silent
+no-op: no network call, no import of the optional `langfuse` package, no
+way for tracing to break or slow down a real run. See
+`tests/test_tracing.py` for the regression tests covering both the
+no-keys path and the keys-set-but-package-missing path.
+
+**One improvement over the pattern used in a sibling project (Juno):**
+Juno's tracing requires opening the Langfuse dashboard and manually
+finding the right trace. Here, `tools/notifier.py` embeds the trace URL
+directly in the Slack approval message (via `tracing.get_trace_url`), so
+whoever is approving a run can inspect the exact node-by-node
+cost/latency breakdown in one click, without leaving Slack.
+
 ## Productionizing notes
 
 - Swap SQLite for Postgres (`src/db.py`) and use a hosted LangGraph

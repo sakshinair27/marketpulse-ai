@@ -1,0 +1,11 @@
+# Optional dependency for tools/tracing.py (Langfuse instrumentation).
+# Not included in requirements.txt: tracing is fully feature-flagged --
+# it's a silent no-op unless LANGFUSE_PUBLIC_KEY and LANGFUSE_SECRET_KEY
+# are both set, so there's no reason to pay the install cost by default.
+#
+#   pip install -r requirements.txt -r requirements-tracing.txt
+#
+# Needs the OTel-based client (get_client()/start_observation()/as_type=),
+# introduced in v3 -- NOT the older v2 trace()/span()/generation() chain
+# API, which this project's tools/tracing.py does not use.
+langfuse>=3.0,<6.0
