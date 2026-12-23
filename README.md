@@ -241,6 +241,24 @@ happened; `test_graph_resumes_and_delivers_on_approval` and
 `test_graph_rejection_does_not_deliver` assert delivery only happens on
 an explicit "approved" resume, never on "rejected."
 
+## Verification eval (precision/recall, held out, run once)
+
+The judge in `verify_claim` decides what gets reported as fact. Its
+accuracy is itself measured, not assumed: 32 real, hand-labeled claims
+about this project's own default watchlist (OpenAI, Anthropic,
+Perplexity AI), each backed by an independently source-checked real URL.
+
+**Held-out result: 20/20 (100%), 95% Wilson CI 83.9%–100.0%** — run
+against the live pipeline (real network fetch, real `gpt-4o-mini` judge
+calls, no demo fixtures), frozen and run exactly once after a separate
+12-claim dev set confirmed the eval harness itself was bug-free.
+
+Full methodology, raw results, a documented judge-strictness finding
+from the dev set, and an honest discussion of what this number does and
+doesn't show (small-n confidence interval, the weakly-supported
+"verified" class) are in [`eval/results.md`](eval/results.md).
+Reproduce: `python eval/run_verification_eval.py --input eval/claims_heldout.csv --label heldout`.
+
 ## Stance classifier (second opinion)
 
 The LLM judge in `verify_claim` is one opinion on whether a source supports

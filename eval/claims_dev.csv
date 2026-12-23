@@ -1,0 +1,13 @@
+id,company,claim,source_urls,expected_status,note
+D1,OpenAI,"GPT-4o was announced by OpenAI on May 13, 2023.",https://openai.com/index/hello-gpt-4o/,contradicted,"Real announcement date is May 13 2024, not 2023"
+D2,OpenAI,"GPT-4o can respond to audio inputs in as little as 232 milliseconds.",https://openai.com/index/hello-gpt-4o/,unverified,"Exact real figure, single source"
+D3,OpenAI,"GPT-4 was released on March 14, 2022.",https://en.wikipedia.org/wiki/GPT-4,contradicted,"Real release date is March 14 2023, not 2022"
+D4,OpenAI,"ChatGPT was released on November 30, 2022.",https://en.wikipedia.org/wiki/ChatGPT,unverified,"Correct date, single source"
+D5,Anthropic,"Claude 3.5 Sonnet solved 92% of problems in Anthropic's internal agentic coding evaluation, far outperforming Claude 3 Opus.",https://www.anthropic.com/news/claude-3-5-sonnet,contradicted,"Real figure is 64% vs 38% for Opus, not 92%"
+D6,Anthropic,"Anthropic's Claude 3 model family consists of three models: Claude 3 Haiku, Claude 3 Sonnet, and Claude 3 Opus.",https://www.anthropic.com/news/claude-3-family,unverified,"Correct, single source"
+D7,Anthropic,"Anthropic was founded in January 2019.",https://en.wikipedia.org/wiki/Anthropic,contradicted,"Real founding is January 2021, not 2019"
+D8,Anthropic,"The first version of Claude was released in March 2023.",https://en.wikipedia.org/wiki/Claude_(language_model),unverified,"Correct, single source"
+D9,Perplexity AI,"Perplexity AI was founded in August 2019.",https://en.wikipedia.org/wiki/Perplexity_AI,contradicted,"Real founding is August 2022, not 2019"
+D10,Perplexity AI,"Perplexity AI launched its main search engine on December 7, 2022.",https://en.wikipedia.org/wiki/Perplexity_AI,unverified,"Correct, single source"
+D11,Perplexity AI,"By April 2024, Perplexity had raised $900 million in funding.",https://en.wikipedia.org/wiki/Perplexity_AI,contradicted,"Real figure is $165 million by April 2024, not $900 million"
+D12,Anthropic,"Claude 3 Opus is one of the models in Anthropic's Claude 3 family.",https://www.anthropic.com/news/claude-3-family;https://www.anthropic.com/news/claude-3-5-sonnet,verified,"Genuinely two independent real sources both reference Claude 3 Opus"
